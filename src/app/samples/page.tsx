@@ -20,6 +20,7 @@ export default async function SamplesPage() {
     collection: p.collection,
     description: p.description,
     priceCents: p.priceCents,
+    shippingCents: p.shippingCents,
     imageUrl: p.imageUrl,
     attributes: parseAttributes(p.attributes),
   }));

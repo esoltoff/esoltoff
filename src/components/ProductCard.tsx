@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
 import { useCart } from "@/context/CartContext";
 import { formatPrice } from "@/lib/format";
@@ -16,6 +17,7 @@ export function ProductCard({ product }: { product: ProductLite }) {
       sku: product.sku,
       name: product.name,
       unitPriceCents: product.priceCents,
+      shippingCents: product.shippingCents,
     });
     setAdded(true);
     setTimeout(() => setAdded(false), 1500);
@@ -25,13 +27,14 @@ export function ProductCard({ product }: { product: ProductLite }) {
 
   return (
     <article className="flex flex-col overflow-hidden rounded-lg border border-sand bg-white transition hover:shadow-md">
-      <div className="aspect-square w-full bg-sand/40">
+      <div className="relative aspect-square w-full bg-sand/40">
         {product.imageUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <Image
             src={product.imageUrl}
             alt={product.name}
-            className="h-full w-full object-cover"
+            fill
+            sizes="(min-width: 1024px) 320px, (min-width: 640px) 50vw, 100vw"
+            className="object-cover"
           />
         ) : (
           <div className="flex h-full items-center justify-center text-xs uppercase tracking-widest text-ink/40">

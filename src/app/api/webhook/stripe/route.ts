@@ -13,6 +13,7 @@ type CartLineSnapshot = {
   name: string;
   quantity: number;
   unitPriceCents: number;
+  shippingCents?: number;
 };
 
 export async function POST(req: Request) {
@@ -62,7 +63,9 @@ async function persistOrder(session: Stripe.Checkout.Session) {
   }
 
   const subtotal = cart.reduce((n, l) => n + l.unitPriceCents * l.quantity, 0);
-  const total = session.amount_total ?? subtotal;
+  const shippingCents = Number(session.metadata?.shippingCents ?? 0);
+  const taxCents = Number(session.metadata?.taxCents ?? 0);
+  const total = session.amount_total ?? subtotal + shippingCents + taxCents;
   const customerEmail =
     session.customer_details?.email ?? session.customer_email ?? "unknown@example.com";
   const customerName = session.customer_details?.name ?? null;
@@ -101,12 +104,14 @@ async function persistOrder(session: Stripe.Checkout.Session) {
       customerName,
       shippingJson: shipping ? JSON.stringify(shipping) : null,
       subtotalCents: subtotal,
+      shippingCents,
+      taxCents,
       totalCents: total,
       currency: session.currency ?? "usd",
       notes: promoCode ? `dealer_code=${promoCode}` : null,
       items: {
         create: cart
-          .filter((l) => l.productId !== "shipping")
+          .filter((l) => l.productId !== "shipping" && l.productId !== "tax")
           .map((l) => ({
             productId: l.productId,
             nameSnapshot: l.name,

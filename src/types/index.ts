@@ -7,6 +7,7 @@ export type ProductLite = {
   collection: string | null;
   description: string;
   priceCents: number;
+  shippingCents: number;
   imageUrl: string | null;
   attributes: Record<string, string | number>;
 };
@@ -17,5 +18,6 @@ export type CartLine = {
   sku: string;
   name: string;
   unitPriceCents: number;
+  shippingCents: number;
   quantity: number;
 };

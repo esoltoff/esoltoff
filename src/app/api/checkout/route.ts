@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { stripe } from "@/lib/stripe";
 import { prisma } from "@/lib/prisma";
+import { lookupTaxRate } from "@/lib/ziptax";
+import { calcShipping, calcSubtotal, calcTax } from "@/lib/cart-math";
 
 const Body = z.object({
   items: z
@@ -12,17 +14,22 @@ const Body = z.object({
       }),
     )
     .min(1),
+  // Optional — if provided we re-validate it server-side; never trusted from the client.
+  zip: z
+    .string()
+    .regex(/^\d{5}(-\d{4})?$/)
+    .optional(),
 });
 
 export async function POST(req: Request) {
   let parsed;
   try {
     parsed = Body.parse(await req.json());
-  } catch (e) {
+  } catch {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
   }
 
-  // Always look up product info server-side so price can't be tampered with on the client.
+  // Re-price everything server-side so the client cannot tamper with prices or shipping.
   const products = await prisma.product.findMany({
     where: { id: { in: parsed.items.map((i) => i.productId) }, active: true },
   });
@@ -30,43 +37,99 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "One or more items are unavailable" }, { status: 400 });
   }
 
-  const lineItems = parsed.items.map((i) => {
+  const pricedItems = parsed.items.map((i) => {
     const product = products.find((p) => p.id === i.productId)!;
     return {
+      product,
       quantity: i.quantity,
-      price_data: {
-        currency: "usd",
-        unit_amount: product.priceCents,
-        product_data: {
-          name: product.name,
-          description: product.sku,
-          metadata: { productId: product.id, sku: product.sku },
-        },
-      },
+      unitPriceCents: product.priceCents,
+      shippingCents: product.shippingCents,
     };
   });
 
-  // Stripe rejects line items with $0 in payment-mode sessions, so if the cart total is zero
-  // (e.g. only free samples) we still need to charge something or skip Stripe entirely. We
-  // require at least one paid item or attach a $0.50 nominal "shipping & handling" line.
-  const subtotal = products.reduce((sum, p) => {
-    const qty = parsed.items.find((i) => i.productId === p.id)?.quantity ?? 0;
-    return sum + p.priceCents * qty;
-  }, 0);
+  const subtotalCents = calcSubtotal(pricedItems);
+  const shippingCents = calcShipping(pricedItems);
 
-  if (subtotal === 0) {
+  // Look tax up fresh on the server. If the customer hasn't entered a zip yet
+  // we'll skip tax here; Stripe's hosted page collects the address regardless,
+  // but our final tax must match the shipping address — so we'll defer to the
+  // webhook (in a future iteration) for tax-on-delivery accuracy. For now, if
+  // a zip is provided, we apply that rate.
+  let taxRate = 0;
+  let taxJurisdiction: string | undefined;
+  if (parsed.zip) {
+    try {
+      const lookup = await lookupTaxRate(parsed.zip);
+      taxRate = lookup.rate;
+      taxJurisdiction = [lookup.city, lookup.state].filter(Boolean).join(", ");
+    } catch (e) {
+      console.warn("Tax lookup failed, proceeding without tax", e);
+    }
+  }
+  const taxCents = calcTax(subtotalCents, taxRate);
+
+  const lineItems: Array<{
+    quantity: number;
+    price_data: {
+      currency: string;
+      unit_amount: number;
+      product_data: { name: string; description?: string; metadata?: Record<string, string> };
+    };
+  }> = pricedItems.map(({ product, quantity }) => ({
+    quantity,
+    price_data: {
+      currency: "usd",
+      unit_amount: product.priceCents,
+      product_data: {
+        name: product.name,
+        description: product.sku,
+        metadata: { productId: product.id, sku: product.sku },
+      },
+    },
+  }));
+
+  if (shippingCents > 0) {
     lineItems.push({
       quantity: 1,
       price_data: {
         currency: "usd",
-        unit_amount: 500,
+        unit_amount: shippingCents,
         product_data: {
-          name: "Sample shipping & handling",
-          description: "Flat-rate shipping for sample orders",
-          metadata: { productId: "shipping", sku: "SHIP-FLAT" },
+          name: "Shipping & handling",
+          description: `Calculated per-item ($${(
+            shippingCents /
+            pricedItems.reduce((n, i) => n + i.quantity, 0) /
+            100
+          ).toFixed(2)} per item)`,
+          metadata: { productId: "shipping", sku: "SHIP" },
         },
       },
     });
+  }
+
+  if (taxCents > 0) {
+    lineItems.push({
+      quantity: 1,
+      price_data: {
+        currency: "usd",
+        unit_amount: taxCents,
+        product_data: {
+          name: `Sales tax${taxJurisdiction ? ` (${taxJurisdiction})` : ""}`,
+          description: `${(taxRate * 100).toFixed(3)}% — sourced from ZipTax`,
+          metadata: { productId: "tax", sku: "TAX", rate: String(taxRate) },
+        },
+      },
+    });
+  }
+
+  // Stripe rejects payment-mode sessions with a $0 grand total. If both subtotal
+  // and shipping are zero (shouldn't happen with our seed defaults), bail clearly.
+  const grandTotal = subtotalCents + shippingCents + taxCents;
+  if (grandTotal === 0) {
+    return NextResponse.json(
+      { error: "Order total is $0 — please contact us directly." },
+      { status: 400 },
+    );
   }
 
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
@@ -83,21 +146,28 @@ export async function POST(req: Request) {
       cancel_url: `${siteUrl}/orders/cancel`,
       metadata: {
         cart: JSON.stringify(
-          parsed.items.map((i) => {
-            const product = products.find((p) => p.id === i.productId)!;
-            return {
-              productId: product.id,
-              sku: product.sku,
-              name: product.name,
-              quantity: i.quantity,
-              unitPriceCents: product.priceCents,
-            };
-          }),
+          pricedItems.map(({ product, quantity }) => ({
+            productId: product.id,
+            sku: product.sku,
+            name: product.name,
+            quantity,
+            unitPriceCents: product.priceCents,
+            shippingCents: product.shippingCents,
+          })),
         ),
+        shippingCents: String(shippingCents),
+        taxCents: String(taxCents),
+        taxRate: String(taxRate),
+        taxJurisdiction: taxJurisdiction ?? "",
+        zip: parsed.zip ?? "",
       },
     });
 
-    return NextResponse.json({ url: session.url, id: session.id });
+    return NextResponse.json({
+      url: session.url,
+      id: session.id,
+      preview: { subtotalCents, shippingCents, taxCents, totalCents: grandTotal },
+    });
   } catch (e) {
     console.error("Stripe checkout creation failed", e);
     return NextResponse.json({ error: "Could not start checkout" }, { status: 500 });

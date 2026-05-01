@@ -20,6 +20,8 @@ model Product {
   description String
   // Stored in cents to avoid floating-point money bugs.
   priceCents  Int      @default(0)
+  // Per-unit shipping contribution. Total order shipping = sum(shippingCents * qty).
+  shippingCents Int    @default(500)
   imageUrl    String?
   // Free-form attributes serialized as JSON (color, finish, dimensions, etc).
   attributes  String?

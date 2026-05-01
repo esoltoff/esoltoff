@@ -1,14 +1,63 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useCart } from "@/context/CartContext";
 import { formatPrice } from "@/lib/format";
+import { calcShipping, calcTax } from "@/lib/cart-math";
 
 export default function CartPage() {
   const { items, subtotalCents, setQuantity, remove, clear } = useCart();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [zip, setZip] = useState("");
+  const [debouncedZip, setDebouncedZip] = useState("");
+  const [taxRate, setTaxRate] = useState(0);
+  const [taxJurisdiction, setTaxJurisdiction] = useState<string | null>(null);
+  const [taxLoading, setTaxLoading] = useState(false);
+
+  // Debounce zip input by 400ms before calling /api/tax.
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedZip(zip), 400);
+    return () => clearTimeout(t);
+  }, [zip]);
+
+  useEffect(() => {
+    if (!/^\d{5}(-\d{4})?$/.test(debouncedZip)) {
+      setTaxRate(0);
+      setTaxJurisdiction(null);
+      return;
+    }
+    let cancelled = false;
+    setTaxLoading(true);
+    fetch(`/api/tax?zip=${encodeURIComponent(debouncedZip)}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled) return;
+        if (typeof data.rate === "number") {
+          setTaxRate(data.rate);
+          setTaxJurisdiction(
+            [data.city, data.state].filter(Boolean).join(", ") || null,
+          );
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setTaxRate(0);
+          setTaxJurisdiction(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setTaxLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [debouncedZip]);
+
+  const shippingCents = useMemo(() => calcShipping(items), [items]);
+  const taxCents = useMemo(() => calcTax(subtotalCents, taxRate), [subtotalCents, taxRate]);
+  const totalCents = subtotalCents + shippingCents + taxCents;
 
   const checkout = async () => {
     setSubmitting(true);
@@ -19,6 +68,7 @@ export default function CartPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           items: items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+          zip: /^\d{5}(-\d{4})?$/.test(zip) ? zip : undefined,
         }),
       });
       const data = await res.json();
@@ -96,13 +146,53 @@ export default function CartPage() {
       </section>
 
       <aside className="space-y-4 self-start rounded-lg border border-sand bg-white p-6">
-        <div className="flex justify-between text-sm">
-          <span>Subtotal</span>
-          <span>{formatPrice(subtotalCents)}</span>
+        <div>
+          <label className="mb-1 block text-xs uppercase tracking-wide text-ink/60">
+            Shipping zip code
+          </label>
+          <input
+            type="text"
+            inputMode="numeric"
+            placeholder="77024"
+            value={zip}
+            onChange={(e) => setZip(e.target.value)}
+            className="w-full rounded-md border border-sand bg-bone px-3 py-2 text-sm focus:border-accent focus:outline-none"
+          />
+          <p className="mt-1 text-xs text-ink/50">
+            Used to estimate sales tax. Final tax confirmed at checkout.
+          </p>
         </div>
-        <p className="text-xs text-ink/60">
-          Shipping, taxes, and any dealer discount are calculated at checkout.
-        </p>
+
+        <div className="space-y-1 text-sm">
+          <div className="flex justify-between">
+            <span>Subtotal</span>
+            <span>{formatPrice(subtotalCents)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span>Shipping</span>
+            <span>{formatPrice(shippingCents)}</span>
+          </div>
+          <div className="flex justify-between text-ink/70">
+            <span>
+              Tax{" "}
+              {taxJurisdiction && (
+                <span className="text-xs text-ink/50">({taxJurisdiction})</span>
+              )}
+            </span>
+            <span>
+              {taxLoading
+                ? "…"
+                : taxRate > 0
+                  ? `${formatPrice(taxCents)} (${(taxRate * 100).toFixed(2)}%)`
+                  : "—"}
+            </span>
+          </div>
+          <div className="mt-3 flex justify-between border-t border-sand pt-3 font-medium">
+            <span>Total</span>
+            <span>{formatPrice(totalCents)}</span>
+          </div>
+        </div>
+
         <div className="rounded-md bg-bone p-3 text-xs text-ink/70">
           <strong className="text-ink">Dealer?</strong> Enter your dealer discount code on the
           secure Stripe checkout page on the next step.

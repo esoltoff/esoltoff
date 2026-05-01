@@ -3,7 +3,8 @@ import { PrismaClient } from "@prisma/client";
 const prisma = new PrismaClient();
 
 // Placeholder data — replace with real entries from the eggersmannusa.com brochure.
-// Prices are in cents. Samples are typically free or low-cost; care products carry full retail.
+// Prices and shipping are in cents. Image URLs are temporary stock images;
+// swap them with branded photography hosted on your CDN before launch.
 const products = [
   // ---------- SAMPLES ----------
   {
@@ -15,7 +16,8 @@ const products = [
     description:
       "Natural American walnut veneer with a soft satin finish. Sample size approximately 4\" x 4\".",
     priceCents: 0,
-    imageUrl: null,
+    shippingCents: 500,
+    imageUrl: "https://images.unsplash.com/photo-1565374790647-e9aa6f74e306?w=800&q=80",
     attributes: { color: "Walnut", finish: "Satin", size: '4" x 4"' },
   },
   {
@@ -27,7 +29,8 @@ const products = [
     description:
       "European oak with a smoked, brushed finish that emphasizes the grain.",
     priceCents: 0,
-    imageUrl: null,
+    shippingCents: 500,
+    imageUrl: "https://images.unsplash.com/photo-1620641788421-7a1c342ea42e?w=800&q=80",
     attributes: { color: "Smoked Oak", finish: "Brushed", size: '4" x 4"' },
   },
   {
@@ -39,7 +42,8 @@ const products = [
     description:
       "Signature matte lacquer in pure white. Anti-fingerprint surface.",
     priceCents: 0,
-    imageUrl: null,
+    shippingCents: 500,
+    imageUrl: "https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?w=800&q=80",
     attributes: { color: "White", finish: "Matte", size: '4" x 4"' },
   },
   {
@@ -50,7 +54,8 @@ const products = [
     collection: "Lacquer",
     description: "High-gloss lacquer in deep graphite with a mirror-like finish.",
     priceCents: 0,
-    imageUrl: null,
+    shippingCents: 500,
+    imageUrl: "https://images.unsplash.com/photo-1615875605825-5eb9bb5d52ac?w=800&q=80",
     attributes: { color: "Graphite", finish: "High Gloss", size: '4" x 4"' },
   },
   {
@@ -61,7 +66,8 @@ const products = [
     collection: "Stone",
     description: "Engineered quartz with calacatta veining. Honed finish.",
     priceCents: 0,
-    imageUrl: null,
+    shippingCents: 500,
+    imageUrl: "https://images.unsplash.com/photo-1604147706283-d7119b5b822c?w=800&q=80",
     attributes: { color: "White / Gold", finish: "Honed", size: '4" x 4"' },
   },
   {
@@ -72,7 +78,8 @@ const products = [
     collection: "Metal",
     description: "Real bronze surface with a directional brushed finish.",
     priceCents: 0,
-    imageUrl: null,
+    shippingCents: 500,
+    imageUrl: "https://images.unsplash.com/photo-1535813547-99c456a41d4a?w=800&q=80",
     attributes: { color: "Bronze", finish: "Brushed", size: '4" x 4"' },
   },
 
@@ -86,7 +93,8 @@ const products = [
     description:
       "pH-neutral cleaner formulated for matte and gloss lacquer cabinetry. Streak-free.",
     priceCents: 2400,
-    imageUrl: null,
+    shippingCents: 500,
+    imageUrl: "https://images.unsplash.com/photo-1583947215259-38e31be8751f?w=800&q=80",
     attributes: { volume: "500 ml", surface: "Lacquer" },
   },
   {
@@ -98,7 +106,8 @@ const products = [
     description:
       "Nourishing polish for natural and stained wood veneers. Restores depth without buildup.",
     priceCents: 3200,
-    imageUrl: null,
+    shippingCents: 500,
+    imageUrl: "https://images.unsplash.com/photo-1610557892470-55d9e80c0bce?w=800&q=80",
     attributes: { volume: "250 ml", surface: "Wood Veneer" },
   },
   {
@@ -109,7 +118,8 @@ const products = [
     collection: "Sealer",
     description: "Penetrating sealer for natural stone, quartz, and engineered surfaces.",
     priceCents: 3800,
-    imageUrl: null,
+    shippingCents: 500,
+    imageUrl: "https://images.unsplash.com/photo-1581578017093-cd30fce4eeb7?w=800&q=80",
     attributes: { volume: "500 ml", surface: "Stone / Quartz" },
   },
   {
@@ -121,7 +131,8 @@ const products = [
     description:
       "Lint-free microfiber cloths designed for use with our cleaners. Machine washable.",
     priceCents: 1800,
-    imageUrl: null,
+    shippingCents: 500,
+    imageUrl: "https://images.unsplash.com/photo-1610557892470-55d9e80c0bce?w=800&q=80",
     attributes: { count: 3, material: "Microfiber" },
   },
   {
@@ -133,7 +144,8 @@ const products = [
     description:
       "Lacquer cleaner, veneer polish, and a 3-pack of microfiber cloths in a presentation box.",
     priceCents: 7200,
-    imageUrl: null,
+    shippingCents: 500,
+    imageUrl: "https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?w=800&q=80",
     attributes: { contents: "Cleaner + Polish + Cloths" },
   },
 ];
