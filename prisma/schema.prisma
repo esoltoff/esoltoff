@@ -1,0 +1,66 @@
+// Prisma schema for the Eggersmann order platform.
+// Switch `provider` to "postgresql" for production deployments.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Product {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  sku         String   @unique
+  name        String
+  category    String   // "sample" | "care"
+  collection  String?  // e.g. "Veneer", "Lacquer", "Stone"
+  description String
+  // Stored in cents to avoid floating-point money bugs.
+  priceCents  Int      @default(0)
+  imageUrl    String?
+  // Free-form attributes serialized as JSON (color, finish, dimensions, etc).
+  attributes  String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  orderItems  OrderItem[]
+}
+
+model Order {
+  id               String   @id @default(cuid())
+  stripeSessionId  String   @unique
+  stripePaymentId  String?
+  status           String   @default("pending") // "pending" | "paid" | "failed"
+  customerEmail    String
+  customerName     String?
+  shippingJson     String?  // serialized address
+  subtotalCents    Int
+  shippingCents    Int      @default(0)
+  taxCents         Int      @default(0)
+  totalCents       Int
+  currency         String   @default("usd")
+  notes            String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  items            OrderItem[]
+}
+
+model OrderItem {
+  id              String  @id @default(cuid())
+  orderId         String
+  productId       String
+  nameSnapshot    String
+  skuSnapshot     String
+  unitPriceCents  Int
+  quantity        Int
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@index([orderId])
+}
